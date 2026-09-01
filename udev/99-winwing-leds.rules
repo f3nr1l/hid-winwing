@@ -1,0 +1,23 @@
+# Unprivileged access to the WinWing stick backlight.
+#
+# Force feedback never needed root: /dev/input/event* belongs to the `input`
+# group, and systemd-logind adds an ACL for the user of the active session.
+# Only the brightness required sudo, because the `leds` class creates its
+# attributes as root:root 0644.
+#
+# This rule aligns the LED with the input device of the same stick: `input`
+# group, group-writable. It is scoped by DRIVERS=="winwing", so no other LED on
+# the system is touched -- screen, keyboard or status backlights keep their
+# permissions.
+#
+# Install:
+#     sudo cp 99-winwing-leds.rules /etc/udev/rules.d/
+#     sudo udevadm control --reload
+#     sudo udevadm trigger --subsystem-match=leds
+#
+# Both `change` and `add`: reloading the module recreates the LEDs without
+# necessarily replaying an `add` event.
+
+ACTION=="add|change", SUBSYSTEM=="leds", DRIVERS=="winwing", \
+    RUN+="/usr/bin/chgrp input /sys/class/leds/%k/brightness", \
+    RUN+="/usr/bin/chmod g+w /sys/class/leds/%k/brightness"
