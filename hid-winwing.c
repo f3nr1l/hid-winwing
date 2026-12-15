@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 
 /*
- * HID driver for WinWing Orion 2 throttle
+ * HID driver for WinWing Orion 2 throttle / Fighter flight stick (BC2A) / Combat throttle (B940)
  *
  * Copyright (c) 2023 Ivan Gorinov
  */
@@ -41,8 +41,15 @@
  * (low byte minus 0x20), giving 0x07/0x08 for the Civil pair, 0x09/0x0a for
  * Fighter and 0x0b/0x0c for Space. The lighting controller answers on a fixed
  * id, the same one on either hand.
+ * URSA MINOR Combat throttle (PID B940) addresses left/right throttle sticks
+ * using fixed device addresses (L=>0x04, R=>0x08).
  */
 #define URSA_STICK_FAMILY	0xbf
+#define URSA_COMBAT_DEVICEL	0x04
+#define URSA_COMBAT_DEVICER	0x08
+#define URSA_COMBAT_INDEXL	0x0e
+#define URSA_COMBAT_INDEXR	0x10
+#define URSA_COMBAT_FAMILY	0xb9
 #define URSA_LIGHT_DEVICE	0x20
 #define URSA_LIGHT_FAMILY	0xbb
 
@@ -53,6 +60,8 @@
 #define WINWING_GRIP15		BIT(0)
 /* Single-motor stick, one USB device per hand */
 #define WINWING_URSA_MINOR	BIT(1)
+/* Combat throttle */
+#define WINWING_URSA_COMBAT	BIT(2)
 
 struct winwing_led {
 	struct led_classdev cdev;
@@ -106,7 +115,8 @@ struct winwing_drv_data {
 /* Device number of the stick body, see URSA_STICK_FAMILY above */
 static inline __u8 winwing_ursa_device(__u16 product)
 {
-	return (product & 0xff) - 0x20;
+	/* for combat throttle, use left lever rumble.. */
+	return 0xb940==product ? URSA_COMBAT_DEVICEL : (product & 0xff) - 0x20;
 }
 
 /*
@@ -165,6 +175,9 @@ static int winwing_init_led(struct hid_device *hdev,
 
 	if (!data->report_buf)
 		return -ENOMEM;
+
+	if (data->quirks & WINWING_URSA_COMBAT)
+		return ret;
 
 	if (data->quirks & WINWING_URSA_MINOR) {
 		table = ursa_led_info;
@@ -304,7 +317,7 @@ static void winwing_rumble_work(struct work_struct *work)
 {
 	struct winwing_drv_data *data = container_of(work,
 			struct winwing_drv_data, rumble_work);
-	__u8 level;
+	__u8 family, index, level;
 	int ret;
 
 	level = atomic_read(&data->rumble_level);
@@ -315,8 +328,10 @@ static void winwing_rumble_work(struct work_struct *work)
 	 * The motor is driven by the same opcode as the lights, on index 0 of
 	 * the stick body rather than of the lighting controller.
 	 */
+    family = data->quirks & WINWING_URSA_COMBAT ? URSA_COMBAT_FAMILY : URSA_STICK_FAMILY;
+	index = data->quirks & WINWING_URSA_COMBAT ? URSA_COMBAT_INDEXL : 0;
 	ret = winwing_send_set_ledx(data->hdev, data->report_rumble,
-			data->rumble_device, URSA_STICK_FAMILY, 0, level);
+			data->rumble_device, family, index, level);
 	if (ret < 0) {
 		hid_err(data->hdev, "rumble error %d\n", ret);
 		return;
@@ -467,6 +482,8 @@ static const struct hid_device_id winwing_devices[] = {
 	  .driver_data = WINWING_GRIP15 | WINWING_URSA_MINOR },
 	{ HID_USB_DEVICE(0x4098, 0xbc29),      /* URSA MINOR Fighter L */
 	  .driver_data = WINWING_GRIP15 | WINWING_URSA_MINOR },
+	{ HID_USB_DEVICE(0x4098, 0xb940),      /* URSA MINOR Combat Throttle */
+	  .driver_data = WINWING_GRIP15 | WINWING_URSA_MINOR | WINWING_URSA_COMBAT },
 	{}
 };
 
@@ -482,5 +499,5 @@ static struct hid_driver winwing_driver = {
 };
 module_hid_driver(winwing_driver);
 
-MODULE_DESCRIPTION("HID driver for WinWing Orion 2 throttle and URSA MINOR sticks");
+MODULE_DESCRIPTION("HID driver for WinWing Orion 2 throttle and URSA MINOR sticks/throttles");
 MODULE_LICENSE("GPL");

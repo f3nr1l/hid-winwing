@@ -1,7 +1,8 @@
 # hid-winwing (URSA MINOR fork)
 
 A friendly fork of the mainline Linux `hid-winwing` driver that adds backlight
-(LED) and force feedback (rumble) support for the **WinWing URSA MINOR** sticks.
+(LED) and force feedback (rumble) support for the **WinWing URSA MINOR** sticks
+and **URSA MINOR Combat** throttle.
 
 ## Credit
 
@@ -14,17 +15,23 @@ feed these additions back upstream.
 ## What this fork adds
 
 On top of the upstream Orion 2 support, the driver now handles the URSA MINOR
-sticks (USB `4098:bc29` and `4098:bc2a`) through standard kernel interfaces:
+sticks (USB `4098:bc29` and `4098:bc2a`) and URSA MINOR Combat throttle
+(USB `4098:b940`) through standard kernel interfaces:
 
 - **Backlight** exposed through the `leds` class. Each stick has a single
   monochrome backlight, registered as `…::backlight`, controllable through
-  `/sys/class/leds/*/brightness`.
+  `/sys/class/leds/*/brightness`. Not applicable to throttle (no backlight).
 - **Force feedback** exposed through the kernel force-feedback API
   (`FF_RUMBLE`). The single rumble motor is driven from the standard `evdev`
-  path, so any application using the FF API can play rumble effects.
+  path, so any application using the FF API can play rumble effects. The
+  throttle has a motor in each lever, we operate both together.
 
 Both features use the vendor report already reverse-engineered by the upstream
 driver; no proprietary firmware or userspace daemon is required.
+
+URSA MINOR Combat throttle protocol details published in an open issue for
+[Alphonsvds joystick-mapper](https://github.com/Alphonsvds/joystick-mapper/issues/62)
+by Github user [wWw-minnchi](https://github.com/wWw-minnchi).
 
 ## Building and installing (DKMS)
 
